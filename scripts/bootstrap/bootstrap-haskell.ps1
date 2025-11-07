@@ -93,43 +93,17 @@ function Add-EnvPath {
       [Parameter(Mandatory=$true,HelpMessage='The Path to add to Users environment')]
       [string] $Path,
 
-      [ValidateSet('Machine', 'User', 'Session')]
-      [string] $Container = 'Session'
+      [ValidateSet([System.EnvironmentVariableTarget]::Machine, [System.EnvironmentVariableTarget]::User, [System.EnvironmentVariableTarget]::Process)]
+      [System.EnvironmentVariableTarget] $Container = [System.EnvironmentVariableTarget]::Process
   )
 
-  if ($Container -eq 'Session') {
-      $envPaths = [Collections.Generic.List[String]]($env:Path -split ([IO.Path]::PathSeparator))
-      if ($envPaths -notcontains $Path) {
-          $envPaths.Add($Path)
-          $env:PATH = $envPaths -join ([IO.Path]::PathSeparator)
-      }
-  }
-  else {
-      [Microsoft.Win32.RegistryHive]$hive, $keyPath = switch ($Container) {
-          'Machine' { 'LocalMachine', 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment' }
-          'User' { 'CurrentUser', 'Environment' }
-      }
-
-      $hiveKey = $envKey = $null
-      try {
-          $hiveKey = [Microsoft.Win32.RegistryKey]::OpenRemoteBaseKey($hive, '')
-          $envKey = $hiveKey.OpenSubKey($keyPath, $true)
-          $rawPath = $envKey.GetValue('PATH', '', 'DoNotExpandEnvironmentNames')
-
-          $envPaths = [Collections.Generic.List[String]]($rawPath -split ([IO.Path]::PathSeparator))
-          if ($envPaths -notcontains $Path) {
-              $envPaths.Add($Path)
-              $envKey.SetValue('PATH', ($envPaths -join ([IO.Path]::PathSeparator)), 'ExpandString')
-          }
-      }
-      finally {
-          if ($envKey) { $envKey.Close() }
-          if ($hiveKey) { $hiveKey.Close() }
-      }
+  $envPathString = [System.Environment]::GetEnvironmentVariable("PATH", $Container)
+  $envPaths = $envPathString -split ([IO.Path]::PathSeparator)
+  if ($envPaths -notcontains $Path) {
+      $envPaths += $Path
+      [System.Environment]::SetEnvironmentVariable("PATH", ($envPaths -join ([IO.Path]::PathSeparator)), $Container)
   }
 }
-
-
 
 filter Get-FileSize {
 	'{0:N2} {1}' -f $(
@@ -657,7 +631,7 @@ powershell.exe -ExecutionPolicy Bypass -Command ". '{0}\msys2_shell.cmd' '{1}' '
 }
 
 Print-Msg -msg ('Adding {0}\bin to Users Path...' -f $GhcupDir)
-Add-EnvPath -Path ('{0}\bin' -f ([System.IO.Path]::GetFullPath("$GhcupDir"))) -Container 'User'
+Add-EnvPath -Path ('{0}\bin' -f ([System.IO.Path]::GetFullPath("$GhcupDir"))) -Container [System.EnvironmentVariableTarget]::User
 
 
 
